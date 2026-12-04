@@ -5,7 +5,7 @@ Reads one snapshot (games under 25,000 visits, 14 daily counts each) and
 writes a ranked shortlist of at most 10 ids expected to pass 100,000 visits
 within the next 30 days.
 
-Method (fitted offline on the 12 public practice snapshots, leave-one-
+Approach (fitted offline on the 12 public practice snapshots, leave-one-
 snapshot-out mean score 0.54, 7/12 practice cases at or above the 0.4 bar):
   * per game, a spike-robust level L (median of the last 3 non-spike days)
     and log-slopes of daily visits, with slopes shrunk toward 0 when the
@@ -43,13 +43,12 @@ SD = [1.51467, 0.060237, 0.060059, 0.088547, 0.12251, 0.29847, 0.774814,
 EMPTY_MED_BIG = -0.018  # median slope of established games: below this, no breakout week
 
 
-def _median(xs):
+def _med(xs):
     return statistics.median(xs) if xs else 0.0
 
 
-def _logslope(vals):
-    """Slope of log(count) against day index over the positive days."""
-    pts = [(i, math.log(v)) for i, v in enumerate(vals) if v > 0]
+def _ols_slope(pts):
+    """Least-squares slope of y against x for (x, y) points."""
     if len(pts) < 2:
         return 0.0
     n = len(pts)
@@ -61,26 +60,23 @@ def _logslope(vals):
     return sum((p[0] - mx) * (p[1] - my) for p in pts) / den
 
 
+def _log_slope(vals):
+    """Slope of log(count) against day index over the positive days."""
+    return _ols_slope([(i, math.log(v)) for i, v in enumerate(vals) if v > 0])
+
+
 def game_features(game):
     """Spike-robust level, slopes and quality signals for one game."""
     dv = game.get("daily_visits") or []
     pos = [v for v in dv if v > 0]
-    med = _median(pos)
+    med = _med(pos)
     spike_cap = 3.5 * max(med, 1)
     # Days that are not part of a one-day spike (zero days are kept out of
     # the slope fit by the v > 0 filter, not by this list).
     keep = [(i, v) for i, v in enumerate(dv) if v <= spike_cap or v == 0]
     tail = [v for _, v in keep if v > 0][-3:]
-    level = _median(tail)
-    pts = [(i, math.log(v)) for i, v in keep if v > 0]
-    if len(pts) >= 2:
-        n = len(pts)
-        mx = sum(p[0] for p in pts) / n
-        my = sum(p[1] for p in pts) / n
-        den = sum((p[0] - mx) ** 2 for p in pts)
-        slope = (sum((p[0] - mx) * (p[1] - my) for p in pts) / den) if den else 0.0
-    else:
-        slope = 0.0
+    level = _med(tail)
+    slope = _ols_slope([(i, math.log(v)) for i, v in keep if v > 0])
     # Count-weighted slope: big days carry more information than tiny ones.
     wpts = [(i, math.log(v), math.sqrt(v)) for i, v in enumerate(dv)
             if v > 0 and v <= spike_cap]
@@ -92,7 +88,7 @@ def game_features(game):
         wslope = (sum(p[2] * (p[0] - mx) * (p[1] - my) for p in wpts) / den) if den else 0.0
     else:
         wslope = 0.0
-    accel = _logslope(dv[-7:]) - _logslope(dv[:7])
+    accel = _log_slope(dv[-7:]) - _log_slope(dv[:7])
     visits = game.get("visits", 0) or 0
     fav = (game.get("favorites", 0) or 0) / max(visits, 1)
     sess = game.get("avg_session_min", 0) or 0
@@ -152,8 +148,8 @@ def rank_snapshot(snap):
             elig.append(g)
     if not elig:
         return []
-    med_elig = _median([feats[g["id"]]["slope"] for g in elig])
-    med_big = _median(big_slopes) if big_slopes else med_elig
+    med_elig = _med([feats[g["id"]]["slope"] for g in elig])
+    med_big = _med(big_slopes) if big_slopes else med_elig
     # A week where nothing breaks out: the established games drift down.
     if med_big < EMPTY_MED_BIG:
         return []
