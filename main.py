@@ -195,7 +195,6 @@ def main():
         out_dir = sys.argv[2]
     else:
         out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    wrote_stdout = False
     for path, case_id in cases:
         if path is None:
             raw = sys.stdin.read()
@@ -210,7 +209,6 @@ def main():
         payload = json.dumps({"ranked": ranked}, separators=(",", ":"))
         if case_id is None:
             sys.stdout.write(payload + "\n")
-            wrote_stdout = True
         else:
             if out_dir:
                 os.makedirs(out_dir, mode=0o755, exist_ok=True)
@@ -220,7 +218,6 @@ def main():
                 os.chmod(out_path, 0o644)
             else:
                 sys.stdout.write(payload + "\n")
-                wrote_stdout = True
     if not cases:
         # Nothing to read: answer empty so the run still completes.
         sys.stdout.write('{"ranked":[]}\n')
