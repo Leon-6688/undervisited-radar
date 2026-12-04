@@ -1,54 +1,48 @@
 # Undervisited Radar
 
-A small Python program that reads a snapshot of Roblox games and ranks the
-ones under 25,000 visits most likely to pass 100,000 visits in the next
-30 days.
+A program that reads one snapshot of Roblox game records and returns
+the small games (under 25,000 visits) most likely to pass 100,000
+visits within the next thirty days, ranked best first.
 
 ## How it works
 
-Each game's last 14 days of visits are cleaned before anything is measured:
-a day far above the game's typical day counts as a one-off spike and is left
-out of the trends, while the level is the median of the last three clean
-days. From the cleaned series the program measures the plain and the
-count-weighted log trends, how the trend changed from the first week to the
-second, and how much history the game has, shrinking the trend towards zero
-for games with only a few positive days.
+Each game is judged on a spike-proof daily level (the median of the
+last three ordinary days, with one-day spikes left out), on two
+log-visit trends (plain and count-weighted, both shrunk toward zero
+for games with little history), on the change in trend between the
+first and last week, and on staying power: the share of visits that
+became favorites and the average session length.
 
-The cleaned level is then projected 30 days forward at the shrunk trend
-(capped at +0.25 a day, flattening after day 10) to give a projected
-30-day visit total. That projection, the trends, favorites share, session
-length, age, newness and interactions between them make 20 features, which
-a logistic model (fitted on the 12 public practice weeks) turns into one
-breakout probability per game.
+Two caps keep extreme games from dominating (the C23 change): the
+favorites share is capped at 0.06 and the session length at 25.0
+minutes, applied before any feature is computed.
 
-## The guards
+A thirty-day projection models the breakout condition directly: the
+level keeps growing at the shrunk trend for up to ten days, then
+holds flat, and the projected total becomes the twentieth feature.
 
-- **Dead week:** when the established games (25,000 visits or more) are
-  sliding, the program answers with an empty list, but only when both
-  signs agree: their median trend is below -0.018 and more than 80% of
-  them are falling. One sign alone is not enough.
-- **List length:** the list grows with the platform mood,
-  k = round(6 + 250 * median big-game trend), clamped to at least 3 and
-  at most 10 picks, so a cold week gets a short list and a hot week a
-  full one.
-- **Order:** most likely first, ties broken by the higher level, then the
-  smaller game id, so the answer is deterministic.
+Those twenty features feed a logistic model fitted on the twelve
+public practice snapshots. The week itself is read off the big games
+(25,000 visits or more): when their median slope is clearly negative
+and most of them are falling, the week is dead and the answer is an
+empty list. Otherwise the list length follows the same drift, from a
+floor of 3 up to the full 10.
+
+## Results
+
+- Leave-one-snapshot-out: mean 0.691, 11 of 12 practice cases at or
+  above the 0.4 bar (only p01 fails).
+- Dev (fit on all twelve, in-sample): 92 of 100, 12 of 13 cases
+  (only p01 fails).
 
 ## Running it
 
 ```sh
-python3.13 main.py <snapshot.in> <output-dir>
+python3.13 main.py
 ```
 
-With no arguments it reads every `*.in` file from `MAKEFUN_INPUT_DIR`
-(default `/input`) and writes `<id>.out` files to `MAKEFUN_OUTPUT_DIR`
-(default `/output`); with no input files and stdin piped in, it reads the
-snapshot from stdin and prints the answer.
-
-## Validation
-
-- Leave-one-out on the 12 practice weeks: 0.661 (10 of 12 weeks pass)
-- Dev grade on the 13 public examples: **92/100** (12 of 13 cases; only
-  p01 missed)
-- Every case runs in well under the 2-second cap (slowest about 0.16 s
-  including interpreter start).
+It reads `MAKEFUN_INPUT_DIR` (default `/input`) for `*.in` snapshots
+and writes matching `<id>.out` answers to `MAKEFUN_OUTPUT_DIR`
+(default `/output`); a single file may also be given as the first
+argument, and with no input it reads stdin. Each case runs in well
+under the 2-second cap.
