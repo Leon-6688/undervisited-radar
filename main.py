@@ -169,7 +169,13 @@ def rank_snapshot(snap):
 
 
 def find_cases():
-    """Locate the snapshot(s) to answer: argv file, input dir, or stdin."""
+    """Locate the snapshot(s) to answer: argv file, input dir, or stdin.
+
+    The grader mounts one case at a time under the input directory named
+    by MAKEFUN_INPUT_DIR (default /input) and collects the matching
+    <id>.out from MAKEFUN_OUTPUT_DIR (default /output); every *.in file
+    found is answered, so a run with several cases mounted answers all.
+    """
     if len(sys.argv) > 1:
         return [(sys.argv[1], None)]
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
